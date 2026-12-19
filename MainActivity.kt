@@ -33,9 +33,13 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    override fun onStart() {
+        super.onStart()
+        vm.onAppVisible(true)
+    }
+
     override fun onStop() {
         super.onStop()
-        vm.changeSpeed(0)
-        vm.saveNow()
+        vm.onAppVisible(false)
     }
 }

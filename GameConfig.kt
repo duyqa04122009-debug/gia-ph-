@@ -13,6 +13,15 @@ object GameConfig {
     const val MIN_AFFECTION_TO_PROPOSE = 60
     const val MAX_JOURNAL = 300
 
+    // Sự kiện đời sống tự động, mỗi tháng game tung xúc xắc một lần (xác suất 0..1).
+    const val MARRIAGE_MIN_AGE = 20
+    const val MARRY_CHANCE = 0.08f
+    const val BIRTH_CHANCE = 0.08f
+    const val DIVORCE_CHANCE = 0.004f
+    const val ADOPT_CHANCE = 0.01f
+    const val MAX_MOTHER_AGE = 44
+    const val MAX_KIDS = 6
+
     val venues = listOf(
         Venue("Nhà hàng gia đình", 300L, "Ấm cúng, khoảng 30 khách"),
         Venue("Sảnh tiệc Hoàng Gia", 800L, "Sang trọng, khoảng 150 khách"),
@@ -50,19 +59,16 @@ object GameCalendar {
 }
 
 object Names {
-    private val maleGiven = listOf("Gia Bảo", "Minh Khôi", "Đức Anh", "Quốc Huy", "Tuấn Kiệt", "Bảo Long", "Hoàng Nam", "Thành Đạt")
-    private val femaleGiven = listOf("Ngọc Anh", "Bảo Châu", "Minh Thư", "Khánh Linh", "Thu Hà", "Gia Hân", "Phương Vy", "Hải Yến")
-    private val surnames = listOf("Nguyễn", "Trần", "Lê", "Phạm", "Võ", "Đặng")
-    private val femalePartner = listOf("Thị Lan", "Thị Hoa", "Thu Trang", "Mỹ Linh", "Ngọc Mai")
-    private val malePartner = listOf("Văn Hùng", "Minh Tuấn", "Quang Vinh", "Đình Phong")
+    private val maleGiven = listOf("Huy", "Xuân", "Minh", "Khôi", "Nam", "Long", "Bảo", "Đạt", "Phúc", "Tuấn")
+    private val femaleGiven = listOf("Xuân", "Mai", "Linh", "Hân", "Vy", "Hà", "Châu", "Yến", "An", "Thư")
+    private val femalePartner = listOf("Lan", "Hoa", "Trang", "Ngọc", "Thảo", "Hương")
+    private val malePartner = listOf("Hùng", "Tuấn", "Vinh", "Phong", "Dũng", "Khang")
 
-    fun suggestions(family: String, g: Gender, r: Random = Random.Default): List<String> {
+    fun suggestions(g: Gender, r: Random = Random.Default): List<String> {
         val pool = if (g == Gender.MALE) maleGiven else femaleGiven
-        return pool.shuffled(r).take(3).map { "$family $it" }
+        return pool.shuffled(r).take(3)
     }
 
-    fun partnerName(g: Gender, r: Random = Random.Default): String {
-        val given = if (g == Gender.FEMALE) femalePartner else malePartner
-        return "${surnames.random(r)} ${given.random(r)}"
-    }
+    fun partnerName(g: Gender, r: Random = Random.Default): String =
+        (if (g == Gender.FEMALE) femalePartner else malePartner).random(r)
 }

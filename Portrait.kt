@@ -4,6 +4,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
@@ -50,9 +51,13 @@ fun DrawScope.drawPortrait(c: Offset, r: Float, p: Person, today: GameDate, isMa
         if (female && stage != AgeStage.BABY) {
             drawOval(
                 hair,
-                topLeft = Offset(headC.x - headR * 1.15f, headC.y - headR * 1.1f),
-                size = Size(headR * 2.3f, headR * 2.6f),
+                topLeft = Offset(headC.x - headR * 1.2f, headC.y - headR * 1.15f),
+                size = Size(headR * 2.4f, headR * 1.9f),
             )
+            val lock = Size(headR * 0.5f, headR * 1.5f)
+            val cr = CornerRadius(headR * 0.25f, headR * 0.25f)
+            drawRoundRect(hair, topLeft = Offset(headC.x - headR * 1.2f, headC.y - headR * 0.3f), size = lock, cornerRadius = cr)
+            drawRoundRect(hair, topLeft = Offset(headC.x + headR * 0.7f, headC.y - headR * 0.3f), size = lock, cornerRadius = cr)
         }
         drawCircle(skin, headR, headC)
         drawArc(

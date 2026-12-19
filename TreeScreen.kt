@@ -176,14 +176,18 @@ fun TreeScreen(vm: AppViewModel) {
                 val person = st.people.firstOrNull { it.id == id } ?: return@forEach
                 drawPortrait(c, r, person, st.today, id == st.mainId)
                 val age = AgeRules.ageOn(person.birth, person.death ?: st.today)
-                val label = tm.measure(
-                    text = "${person.name}\n$age tuổi",
+                val maxW = (TreeLayout.UNIT * 0.95f * scale).toInt().coerceAtLeast(10)
+                val nameL = tm.measure(
+                    text = person.name,
                     style = labelStyle,
                     overflow = TextOverflow.Ellipsis,
-                    maxLines = 2,
-                    constraints = Constraints(maxWidth = (TreeLayout.UNIT * 0.95f * scale).toInt().coerceAtLeast(10)),
+                    maxLines = 1,
+                    constraints = Constraints(maxWidth = maxW),
                 )
-                drawText(label, topLeft = Offset(c.x - label.size.width / 2f, c.y + r + 6f * scale))
+                val ageL = tm.measure(text = "$age tuổi", style = labelStyle)
+                val top = c.y + r + 6f * scale
+                drawText(nameL, topLeft = Offset(c.x - nameL.size.width / 2f, top))
+                drawText(ageL, topLeft = Offset(c.x - ageL.size.width / 2f, top + nameL.size.height))
             }
         }
 
@@ -198,38 +202,15 @@ fun TreeScreen(vm: AppViewModel) {
                 }
                 Spacer(Modifier.weight(1f))
                 Currency("🪙 ${st.money}") { Toast.makeText(ctx, "Cửa hàng tiền: Milestone 5", Toast.LENGTH_SHORT).show() }
-                Spacer(Modifier.width(12.dp))
+                Spacer(Modifier.width(8.dp))
                 Currency("💎 ${st.diamonds}") { Toast.makeText(ctx, "Cửa hàng kim cương: Milestone 5", Toast.LENGTH_SHORT).show() }
+                Spacer(Modifier.width(8.dp))
+                Text("📅 ${st.today}", color = Cream, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                 Spacer(Modifier.weight(1f))
                 IconButton(onClick = { showSettings = true }) {
                     Icon(Icons.Default.Settings, contentDescription = "Cài đặt", tint = Cream)
                 }
             }
-            run {
-                val me = st.mainPerson()
-                val age = AgeRules.ageOn(me.birth, st.today)
-                Column(
-                    Modifier.fillMaxWidth().padding(horizontal = 8.dp)
-                        .clip(RoundedCornerShape(12.dp)).background(Color.White.copy(alpha = 0.92f)).padding(8.dp),
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(
-                            "📅 ${st.today} · $age tuổi · ${AgeRules.stageOf(age).label}",
-                            fontSize = 12.sp, color = Navy, modifier = Modifier.weight(1f),
-                        )
-                        SpeedChip("⏸", vm.speed == 0) { vm.changeSpeed(0) }
-                        SpeedChip("x1", vm.speed == 1) { vm.changeSpeed(1) }
-                        SpeedChip("x3", vm.speed == 3) { vm.changeSpeed(3) }
-                        SpeedChip("x5", vm.speed == 5) { vm.changeSpeed(5) }
-                    }
-                    Spacer(Modifier.height(4.dp))
-                    LinearProgressIndicator(
-                        progress = { (age / 100f).coerceIn(0f, 1f) },
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                }
-            }
-            Spacer(Modifier.height(4.dp))
             if (showSearch) {
                 Card(Modifier.fillMaxWidth().padding(horizontal = 8.dp)) {
                     Column(Modifier.padding(8.dp)) {
@@ -268,10 +249,13 @@ fun TreeScreen(vm: AppViewModel) {
                 Button(
                     onClick = { vm.openFamily() },
                     modifier = Modifier.weight(1.4f),
-                ) { Text("Gia đình", fontSize = 12.sp) }
+                ) { Text("Nhật ký", fontSize = 12.sp) }
             }
         }
     }
+
+    BirthDialog(vm)
+    BannerDialog(vm)
 
     val ev = vm.pendingEvent
     if (ev != null) {
@@ -299,6 +283,14 @@ fun TreeScreen(vm: AppViewModel) {
             title = { Text("Cài đặt") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Tốc độ thời gian", fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                    Row {
+                        SpeedChip("⏸", vm.speed == 0) { vm.changeSpeed(0) }
+                        SpeedChip("x1", vm.speed == 1) { vm.changeSpeed(1) }
+                        SpeedChip("x3", vm.speed == 3) { vm.changeSpeed(3) }
+                        SpeedChip("x5", vm.speed == 5) { vm.changeSpeed(5) }
+                        SpeedChip("x10", vm.speed == 10) { vm.changeSpeed(10) }
+                    }
                     Text("Tự động lưu: bật (lưu trên máy).", fontSize = 13.sp)
                     OutlinedButton(onClick = { showSettings = false; vm.logout() }, modifier = Modifier.fillMaxWidth()) { Text("Đăng xuất") }
                     OutlinedButton(onClick = { showSettings = false; vm.resetAll() }, modifier = Modifier.fillMaxWidth()) { Text("Xóa dữ liệu & chơi lại") }
@@ -312,10 +304,10 @@ fun TreeScreen(vm: AppViewModel) {
 @Composable
 private fun Currency(label: String, onPlus: () -> Unit) {
     Row(verticalAlignment = Alignment.CenterVertically) {
-        Text(label, color = Cream, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+        Text(label, color = Cream, fontSize = 13.sp, fontWeight = FontWeight.Bold)
         Spacer(Modifier.width(6.dp))
         Box(
-            Modifier.size(24.dp).clip(CircleShape).background(Gold).clickable(onClick = onPlus),
+            Modifier.size(22.dp).clip(CircleShape).background(Gold).clickable(onClick = onPlus),
             contentAlignment = Alignment.Center,
         ) { Text("+", color = Navy, fontWeight = FontWeight.Bold) }
     }
@@ -326,7 +318,7 @@ private fun SpeedChip(label: String, selected: Boolean, onClick: () -> Unit) {
     Box(
         Modifier.padding(start = 4.dp).clip(RoundedCornerShape(8.dp))
             .background(if (selected) Navy else Color(0xFFE6E0D0))
-            .clickable(onClick = onClick).padding(horizontal = 10.dp, vertical = 6.dp),
+            .clickable(onClick = onClick).padding(horizontal = 8.dp, vertical = 6.dp),
     ) {
         Text(label, color = if (selected) Cream else Navy, fontSize = 12.sp, fontWeight = FontWeight.Bold)
     }

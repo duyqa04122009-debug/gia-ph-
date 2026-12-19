@@ -51,7 +51,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         private set
 
     /** 0 = tạm dừng, 1/3/5 = tốc độ. x1 = 1 ngày game mỗi giây. */
-    var speed by mutableIntStateOf(0)
+    var speed by mutableIntStateOf(1)
         private set
     var pendingEvent by mutableStateOf<GameEvent?>(null)
         private set
@@ -60,13 +60,20 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     var banner by mutableStateOf<String?>(null)
         private set
 
+    private var visible = true
+
+    fun onAppVisible(v: Boolean) {
+        visible = v
+        if (!v) saveNow()
+    }
+
     init {
         viewModelScope.launch {
             while (true) {
                 val sp = speed
-                if (sp > 0 && screen == Screen.Tree && pendingEvent == null && state != null) {
+                if (sp > 0 && visible && screen == Screen.Tree && pendingEvent == null && pendingBirth == null && banner == null && state != null) {
                     delay(1000L / sp)
-                    if (speed > 0 && screen == Screen.Tree && pendingEvent == null) advanceDay()
+                    if (speed > 0 && visible && screen == Screen.Tree && pendingEvent == null && pendingBirth == null && banner == null) advanceDay()
                 } else {
                     delay(200)
                 }
@@ -99,13 +106,22 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 logs += JournalEntry(nd, "🎂 ${p.name} tròn ${AgeRules.ageOn(p.birth, nd)} tuổi")
             }
         }
-        val ns = s.copy(
+        var cur = s.copy(
             today = nd,
             journal = (s.journal + logs).takeLast(GameConfig.MAX_JOURNAL),
         )
         val monthStart = nd.day == 1
-        if (monthStart && Random.nextFloat() < 0.5f) pendingEvent = Events.pick()
-        update(ns, save = monthStart || logs.isNotEmpty())
+        var save = monthStart || logs.isNotEmpty()
+        if (monthStart) {
+            val life = rollLifeEvent(cur)
+            if (life != null) {
+                cur = life
+                save = true
+            } else if (Random.nextFloat() < 0.5f) {
+                pendingEvent = Events.pick()
+            }
+        }
+        update(cur, save)
     }
 
     fun resolveEvent(c: EventChoice) {
@@ -137,84 +153,81 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 people = listOf(me),
             ).withLog("🌟 Bắt đầu hành trình của dòng họ ${familyName.trim()}")
         )
-        speed = 0
+        speed = 1
         screen = Screen.Tree
     }
 
-    // ---------- Hẹn hò, cưới ----------
-    fun findPartner() {
-        val s = state ?: return
-        if (s.dating != null || s.spouseOfMain() != null) return
+    // ---------- Sự kiện đời sống tự động ----------
+    private fun rollLifeEvent(s: GameState): GameState? {
         val me = s.mainPerson()
+        val sp = s.spouseOfMain()
+        val myAge = AgeRules.ageOn(me.birth, s.today)
+        val r = Random.nextFloat()
+        if (sp == null) {
+            if (myAge >= GameConfig.MARRIAGE_MIN_AGE && r < GameConfig.MARRY_CHANCE) return autoMarry(s, me, myAge)
+        } else {
+            if (r < GameConfig.DIVORCE_CHANCE) return autoDivorce(s, me, sp)
+            if (r < GameConfig.DIVORCE_CHANCE + GameConfig.BIRTH_CHANCE) return autoBirth(s, me, sp)
+        }
+        if (myAge >= 22 && s.money >= GameConfig.ADOPT_COST && Random.nextFloat() < GameConfig.ADOPT_CHANCE) {
+            return autoAdopt(s)
+        }
+        return null
+    }
+
+    private fun autoMarry(s: GameState, me: Person, myAge: Int): GameState {
         val g = if (me.gender == Gender.MALE) Gender.FEMALE else Gender.MALE
-        val age = maxOf(18, AgeRules.ageOn(me.birth, s.today) + Random.nextInt(-3, 4))
-        val d = Dating(Names.partnerName(g), g, age, 10)
-        update(s.copy(dating = d).withLog("💬 Bạn quen ${d.name}"))
-    }
-
-    fun dateOut() {
-        val s = state ?: return
-        val d = s.dating ?: return
-        if (s.money < GameConfig.DATE_COST) return
-        val gain = Random.nextInt(8, 19)
-        val nd = d.copy(affection = (d.affection + gain).coerceAtMost(100))
-        update(
-            s.copy(money = s.money - GameConfig.DATE_COST, dating = nd)
-                .withLog("❤ Buổi hẹn với ${d.name}: tình cảm +$gain")
-        )
-    }
-
-    fun breakUp() {
-        val s = state ?: return
-        val d = s.dating ?: return
-        update(s.copy(dating = null).withLog("💔 Bạn chia tay ${d.name}"))
-    }
-
-    fun propose(venueIndex: Int) {
-        val s = state ?: return
-        val d = s.dating ?: return
-        val venue = GameConfig.venues.getOrNull(venueIndex) ?: return
-        val total = GameConfig.RING_COST + venue.cost
-        if (s.money < total || d.affection < GameConfig.MIN_AFFECTION_TO_PROPOSE) return
-        val me = s.mainPerson()
+        val age = maxOf(18, myAge + Random.nextInt(-3, 4))
+        val name = Names.partnerName(g)
+        val options = GameConfig.venues.filter { s.money >= GameConfig.RING_COST + it.cost }
+        val venueName: String
+        val cost: Long
+        if (options.isEmpty()) {
+            venueName = "nhà (đám cưới giản dị)"
+            cost = 0L
+        } else {
+            val v = options.random()
+            venueName = v.name
+            cost = GameConfig.RING_COST + v.cost
+        }
         val sp = Person(
-            id = newId(), name = d.name, gender = d.gender,
-            birth = GameCalendar.yearsAgo(s.today, d.age), spouseId = me.id,
+            id = newId(), name = name, gender = g,
+            birth = GameCalendar.yearsAgo(s.today, age), spouseId = me.id,
         )
         val people = s.people.map { if (it.id == me.id) it.copy(spouseId = sp.id) else it } + sp
-        val text = "💍 Bạn và ${d.name} tổ chức đám cưới tại ${venue.name}"
-        update(s.copy(money = s.money - total, dating = null, people = people).withLog(text))
-        banner = "Chúc mừng! $text"
+        val text = "💍 Bạn kết hôn với $name tại $venueName"
+        banner = text
+        return s.copy(money = s.money - cost, people = people).withLog(text)
     }
 
-    fun divorce() {
-        val s = state ?: return
-        val me = s.mainPerson()
-        val sp = s.spouseOfMain() ?: return
+    private fun autoDivorce(s: GameState, me: Person, sp: Person): GameState {
         val people = s.people.map { if (it.id == me.id || it.id == sp.id) it.copy(spouseId = null) else it }
-        update(s.copy(people = people).withLog("💔 Bạn và ${sp.name} ly hôn"))
+        val text = "💔 Bạn và ${sp.name} ly hôn"
+        banner = text
+        return s.copy(people = people).withLog(text)
     }
 
-    // ---------- Con cái ----------
-    fun startBirth() {
-        val s = state ?: return
-        if (s.spouseOfMain() == null || s.money < GameConfig.BIRTH_COST || pendingBirth != null) return
+    private fun autoBirth(s: GameState, me: Person, sp: Person): GameState? {
+        val mother = if (me.gender == Gender.FEMALE) me else sp
+        if (AgeRules.ageOn(mother.birth, s.today) > GameConfig.MAX_MOTHER_AGE) return null
+        val kidsCount = s.people.count { k ->
+            !k.adopted && (k.fatherId == me.id || k.fatherId == sp.id) && (k.motherId == me.id || k.motherId == sp.id)
+        }
+        if (kidsCount >= GameConfig.MAX_KIDS) return null
         val n = GameConfig.rollBirthCount()
         val kids = List(n) {
             val g = if (Random.nextBoolean()) Gender.MALE else Gender.FEMALE
-            KidDraft(g, s.today, Names.suggestions(s.familyName, g))
+            KidDraft(g, s.today, Names.suggestions(g))
         }
-        update(s.copy(money = s.money - GameConfig.BIRTH_COST))
         pendingBirth = BirthDraft(kids, adopted = false)
+        return s.copy(money = (s.money - GameConfig.BIRTH_COST).coerceAtLeast(0))
     }
 
-    fun startAdopt() {
-        val s = state ?: return
-        if (s.money < GameConfig.ADOPT_COST || pendingBirth != null) return
+    private fun autoAdopt(s: GameState): GameState {
         val g = if (Random.nextBoolean()) Gender.MALE else Gender.FEMALE
         val birth = GameCalendar.yearsAgo(s.today, Random.nextInt(0, 6))
-        update(s.copy(money = s.money - GameConfig.ADOPT_COST))
-        pendingBirth = BirthDraft(listOf(KidDraft(g, birth, Names.suggestions(s.familyName, g))), adopted = true)
+        pendingBirth = BirthDraft(listOf(KidDraft(g, birth, Names.suggestions(g))), adopted = true)
+        return s.copy(money = s.money - GameConfig.ADOPT_COST)
     }
 
     fun confirmBirth(names: List<String>) {
@@ -260,12 +273,12 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun openProfile(id: String) { screen = Screen.Profile(id) }
     fun openFamily() { screen = Screen.Family }
     fun back() { screen = Screen.Tree }
-    fun logout() { speed = 0; screen = Screen.Login }
+    fun logout() { screen = Screen.Login }
 
     fun resetAll() {
         store.clear()
         state = null
-        speed = 0
+        speed = 1
         pendingEvent = null
         pendingBirth = null
         banner = null
