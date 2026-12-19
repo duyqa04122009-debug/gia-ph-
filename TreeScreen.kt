@@ -217,10 +217,10 @@ fun TreeScreen(vm: AppViewModel) {
                             "📅 ${st.today} · $age tuổi · ${AgeRules.stageOf(age).label}",
                             fontSize = 12.sp, color = Navy, modifier = Modifier.weight(1f),
                         )
-                        SpeedChip("⏸", vm.speed == 0) { vm.setSpeed(0) }
-                        SpeedChip("x1", vm.speed == 1) { vm.setSpeed(1) }
-                        SpeedChip("x3", vm.speed == 3) { vm.setSpeed(3) }
-                        SpeedChip("x5", vm.speed == 5) { vm.setSpeed(5) }
+                        SpeedChip("⏸", vm.speed == 0) { vm.changeSpeed(0) }
+                        SpeedChip("x1", vm.speed == 1) { vm.changeSpeed(1) }
+                        SpeedChip("x3", vm.speed == 3) { vm.changeSpeed(3) }
+                        SpeedChip("x5", vm.speed == 5) { vm.changeSpeed(5) }
                     }
                     Spacer(Modifier.height(4.dp))
                     LinearProgressIndicator(

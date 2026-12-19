@@ -86,7 +86,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private fun newId() = UUID.randomUUID().toString()
 
     // ---------- Thời gian ----------
-    fun setSpeed(v: Int) {
+    fun changeSpeed(v: Int) {
         speed = v
     }
 

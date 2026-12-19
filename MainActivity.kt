@@ -35,7 +35,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onStop() {
         super.onStop()
-        vm.setSpeed(0)
+        vm.changeSpeed(0)
         vm.saveNow()
     }
 }
