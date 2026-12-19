@@ -21,6 +21,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.familydynasty.game.model.AgeRules
 import com.familydynasty.game.model.Gender
+import com.familydynasty.game.model.SchoolRules
 import com.familydynasty.game.ui.AppViewModel
 import com.familydynasty.game.ui.theme.Cream
 import com.familydynasty.game.ui.theme.Navy
@@ -46,6 +47,12 @@ fun ProfileScreen(vm: AppViewModel, id: String) {
         Text("Giới tính: ${if (p.gender == Gender.MALE) "Nam" else "Nữ"}", color = Navy)
         Text("Ngày sinh: ${p.birth}", color = Navy)
         if (p.adopted) Text("Con nuôi", color = Navy)
+        SchoolRules.gradeOf(age)?.let { g ->
+            Text("Đang học lớp $g" + if (p.gpa > 0f) " · Điểm TB: ${"%.1f".format(p.gpa)}" else "", color = Navy)
+        }
+        if (p.job != null) {
+            Text("Nghề: ${p.job} · ${if (p.retired) "Lương hưu" else "Lương"} 🪙 ${p.salary}/tháng", color = Navy)
+        }
         if (p.id == st.mainId) Text("Ngày tham gia game: ${st.joined}", color = Navy)
         Text("Cha: ${p.fatherId?.let { byId[it]?.name } ?: "—"}", color = Navy)
         Text("Mẹ: ${p.motherId?.let { byId[it]?.name } ?: "—"}", color = Navy)

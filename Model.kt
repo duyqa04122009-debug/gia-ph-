@@ -23,9 +23,15 @@ data class Person(
     val motherId: String? = null,
     val spouseId: String? = null,
     val adopted: Boolean = false,
+    val job: String? = null,
+    val salary: Long = 0L,
+    val gpa: Float = 0f,
+    val retired: Boolean = false,
 )
 
 data class JournalEntry(val date: GameDate, val text: String)
+
+data class LedgerEntry(val date: GameDate, val text: String, val amount: Long)
 
 /** Người đang trong giai đoạn tìm hiểu (chưa vào cây gia phả cho tới khi cưới). */
 data class Dating(val name: String, val gender: Gender, val age: Int, val affection: Int)
@@ -41,6 +47,8 @@ data class GameState(
     val people: List<Person>,
     val journal: List<JournalEntry> = emptyList(),
     val dating: Dating? = null,
+    val ledger: List<LedgerEntry> = emptyList(),
+    val achievements: List<String> = emptyList(),
 )
 
 fun GameState.mainPerson(): Person = people.first { it.id == mainId }
@@ -52,6 +60,16 @@ fun GameState.spouseOfMain(): Person? {
 
 fun GameState.withLog(text: String): GameState =
     copy(journal = (journal + JournalEntry(today, text)).takeLast(GameConfig.MAX_JOURNAL))
+
+/** Thay đổi tiền có ghi sổ thu chi. Không cho tiền âm: số tiền trừ tối đa bằng số đang có. */
+fun GameState.addMoney(delta: Long, reason: String): GameState {
+    val actual = if (delta < 0) -minOf(-delta, money) else delta
+    if (actual == 0L) return this
+    return copy(
+        money = money + actual,
+        ledger = (ledger + LedgerEntry(today, reason, actual)).takeLast(GameConfig.MAX_LEDGER),
+    )
+}
 
 object AgeRules {
     fun ageOn(birth: GameDate, on: GameDate): Int {

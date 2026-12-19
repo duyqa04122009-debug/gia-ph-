@@ -8,8 +8,8 @@ import androidx.compose.runtime.setValue
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.familydynasty.game.data.FamilyStore
+import com.familydynasty.game.model.Achievements
 import com.familydynasty.game.model.AgeRules
-import com.familydynasty.game.model.Dating
 import com.familydynasty.game.model.EventChoice
 import com.familydynasty.game.model.Events
 import com.familydynasty.game.model.GameCalendar
@@ -18,15 +18,20 @@ import com.familydynasty.game.model.GameDate
 import com.familydynasty.game.model.GameEvent
 import com.familydynasty.game.model.GameState
 import com.familydynasty.game.model.Gender
+import com.familydynasty.game.model.JobDef
+import com.familydynasty.game.model.Jobs
 import com.familydynasty.game.model.JournalEntry
 import com.familydynasty.game.model.Names
 import com.familydynasty.game.model.Person
+import com.familydynasty.game.model.SchoolRules
+import com.familydynasty.game.model.addMoney
 import com.familydynasty.game.model.mainPerson
 import com.familydynasty.game.model.spouseOfMain
 import com.familydynasty.game.model.withLog
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.util.UUID
+import kotlin.math.roundToInt
 import kotlin.random.Random
 
 sealed interface Screen {
@@ -34,11 +39,14 @@ sealed interface Screen {
     data object Create : Screen
     data object Tree : Screen
     data object Family : Screen
+    data object Stats : Screen
     data class Profile(val id: String) : Screen
 }
 
 data class KidDraft(val gender: Gender, val birth: GameDate, val suggestions: List<String>)
 data class BirthDraft(val kids: List<KidDraft>, val adopted: Boolean)
+data class WeddingDraft(val name: String, val gender: Gender, val age: Int)
+data class JobOffer(val options: List<JobDef>, val reason: String)
 
 class AppViewModel(app: Application) : AndroidViewModel(app) {
     private val store = FamilyStore(app.filesDir)
@@ -50,30 +58,40 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     var pendingAccount by mutableStateOf("")
         private set
 
-    /** 0 = tạm dừng, 1/3/5 = tốc độ. x1 = 1 ngày game mỗi giây. */
+    /** 0 = tạm dừng, 1/3/5/10 = tốc độ. x1 = 1 ngày game mỗi giây. */
     var speed by mutableIntStateOf(1)
         private set
     var pendingEvent by mutableStateOf<GameEvent?>(null)
         private set
     var pendingBirth by mutableStateOf<BirthDraft?>(null)
         private set
+    var pendingWedding by mutableStateOf<WeddingDraft?>(null)
+        private set
+    var pendingJob by mutableStateOf<JobOffer?>(null)
+        private set
     var banner by mutableStateOf<String?>(null)
         private set
 
     private var visible = true
+    private var jobSnooze = 0
 
     fun onAppVisible(v: Boolean) {
         visible = v
         if (!v) saveNow()
     }
 
+    private fun canRun(): Boolean =
+        visible && screen == Screen.Tree && state != null &&
+            pendingEvent == null && pendingBirth == null && pendingWedding == null &&
+            pendingJob == null && banner == null
+
     init {
         viewModelScope.launch {
             while (true) {
                 val sp = speed
-                if (sp > 0 && visible && screen == Screen.Tree && pendingEvent == null && pendingBirth == null && banner == null && state != null) {
+                if (sp > 0 && canRun()) {
                     delay(1000L / sp)
-                    if (speed > 0 && visible && screen == Screen.Tree && pendingEvent == null && pendingBirth == null && banner == null) advanceDay()
+                    if (speed > 0 && canRun()) advanceDay()
                 } else {
                     delay(200)
                 }
@@ -110,26 +128,157 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             today = nd,
             journal = (s.journal + logs).takeLast(GameConfig.MAX_JOURNAL),
         )
-        val monthStart = nd.day == 1
-        var save = monthStart || logs.isNotEmpty()
-        if (monthStart) {
+        var save = logs.isNotEmpty()
+        if (nd.day == 1) {
+            save = true
+            cur = payIncome(cur)
+            cur = schoolMonth(cur)
+            cur = retireAndHire(cur)
             val life = rollLifeEvent(cur)
             if (life != null) {
                 cur = life
-                save = true
-            } else if (Random.nextFloat() < 0.5f) {
-                pendingEvent = Events.pick()
+            } else {
+                val career = rollCareerEvent(cur)
+                if (career != null) {
+                    cur = career
+                } else if (Random.nextFloat() < 0.5f) {
+                    pendingEvent = Events.pick()
+                }
             }
+            cur = checkAchievements(cur)
         }
         update(cur, save)
     }
 
     fun resolveEvent(c: EventChoice) {
         val s = state ?: return
-        if (pendingEvent == null) return
-        val money = (s.money + c.moneyDelta).coerceAtLeast(0)
-        update(s.copy(money = money).withLog(c.log))
+        val ev = pendingEvent ?: return
+        update(s.addMoney(c.moneyDelta, ev.title).withLog(c.log))
         pendingEvent = null
+    }
+
+    // ---------- Thu nhập, học tập, nghề nghiệp ----------
+    private fun payIncome(s: GameState): GameState {
+        var cur = s
+        listOfNotNull(s.mainPerson(), s.spouseOfMain()).forEach { p ->
+            if (p.salary > 0) {
+                cur = cur.addMoney(p.salary, (if (p.retired) "Lương hưu " else "Lương ") + p.name)
+            }
+        }
+        return cur
+    }
+
+    private fun schoolMonth(s: GameState): GameState {
+        val month = s.today.month
+        if (month != 9 && month != 6) return s
+        var cur = s
+        val students = s.people.filter {
+            it.death == null && SchoolRules.gradeOf(AgeRules.ageOn(it.birth, s.today)) != null
+        }
+        if (month == 9) {
+            students.forEach { p ->
+                val g = SchoolRules.gradeOf(AgeRules.ageOn(p.birth, s.today)) ?: return@forEach
+                cur = cur.addMoney(-SchoolRules.tuition(g), "Học phí ${p.name} (lớp $g)")
+                    .withLog("📚 ${p.name} vào lớp $g")
+            }
+        } else {
+            val updated = HashMap<String, Float>()
+            students.forEach { p ->
+                val g = SchoolRules.gradeOf(AgeRules.ageOn(p.birth, s.today)) ?: return@forEach
+                val score = ((5f + Random.nextFloat() * 4.8f) * 10f).roundToInt() / 10f
+                val avg = if (p.gpa <= 0f) score else ((p.gpa + score) / 2f * 10f).roundToInt() / 10f
+                updated[p.id] = avg
+                var text = "🏫 ${p.name} (lớp $g): học lực ${SchoolRules.rank(score)}, điểm $score"
+                if (g == SchoolRules.LAST_GRADE) text += " — tốt nghiệp THPT 🎓"
+                cur = cur.withLog(text)
+            }
+            cur = cur.copy(people = cur.people.map { p -> updated[p.id]?.let { p.copy(gpa = it) } ?: p })
+        }
+        return cur
+    }
+
+    private fun retireAndHire(s: GameState): GameState {
+        var cur = s
+        val people = s.people.map { p ->
+            val age = AgeRules.ageOn(p.birth, s.today)
+            when {
+                p.death != null -> p
+                p.job != null && !p.retired && age >= 60 -> {
+                    cur = cur.withLog("🌅 ${p.name} nghỉ hưu, lương hưu 🪙 ${p.salary / 2}/tháng")
+                    p.copy(retired = true, salary = p.salary / 2)
+                }
+                p.job == null && !p.retired && p.id != s.mainId && age in 18..59 -> {
+                    val d = Jobs.offers(age).firstOrNull()
+                    if (d != null) {
+                        cur = cur.withLog("💼 ${p.name} bắt đầu làm ${d.title}")
+                        p.copy(job = d.title, salary = d.salary)
+                    } else {
+                        p
+                    }
+                }
+                else -> p
+            }
+        }
+        return cur.copy(people = people)
+    }
+
+    private fun rollCareerEvent(s: GameState): GameState? {
+        val me = s.mainPerson()
+        val age = AgeRules.ageOn(me.birth, s.today)
+        if (age !in 18..59 || me.retired) return null
+        if (me.job == null) {
+            if (jobSnooze > 0) {
+                jobSnooze--
+                return null
+            }
+            pendingJob = JobOffer(Jobs.offers(age), "Bạn đang tìm việc làm. Hãy chọn một công việc:")
+            return s
+        }
+        val r = Random.nextFloat()
+        if (r < 0.008f) {
+            val people = s.people.map { if (it.id == me.id) it.copy(job = null, salary = 0L) else it }
+            val text = "💼 Công ty cắt giảm nhân sự, bạn mất việc. Hãy tìm việc mới nhé!"
+            banner = text
+            return s.copy(people = people).withLog(text)
+        }
+        if (r < 0.033f) {
+            val newSalary = me.salary * 115 / 100
+            val people = s.people.map { if (it.id == me.id) it.copy(salary = newSalary) else it }
+            val text = "🏅 Bạn được thăng chức! Lương tăng lên 🪙 $newSalary/tháng"
+            banner = text
+            return grant(s.copy(people = people).withLog(text), "promoted")
+        }
+        return null
+    }
+
+    fun chooseJob(def: JobDef?) {
+        val s = state ?: return
+        if (pendingJob == null) return
+        pendingJob = null
+        if (def == null) {
+            jobSnooze = 3
+            return
+        }
+        val me = s.mainPerson()
+        val people = s.people.map { if (it.id == me.id) it.copy(job = def.title, salary = def.salary) else it }
+        update(checkAchievements(s.copy(people = people).withLog("💼 Bạn bắt đầu làm ${def.title}, lương 🪙 ${def.salary}/tháng")))
+    }
+
+    private fun grant(s: GameState, id: String): GameState =
+        if (id in s.achievements) s
+        else s.copy(achievements = s.achievements + id).withLog("🏆 Thành tựu: ${Achievements.title(id)}")
+
+    private fun checkAchievements(s: GameState): GameState {
+        var cur = s
+        val me = s.mainPerson()
+        if (me.job != null) cur = grant(cur, "first_job")
+        if (s.spouseOfMain() != null) cur = grant(cur, "married")
+        if (s.people.any { it.fatherId == me.id || it.motherId == me.id }) cur = grant(cur, "first_child")
+        if (s.people.size >= 8) cur = grant(cur, "big_family")
+        if (s.money >= 5000) cur = grant(cur, "saver")
+        if (s.people.any { it.gpa >= 8f }) cur = grant(cur, "scholar")
+        if (s.people.any { it.retired }) cur = grant(cur, "retired")
+        return cur
     }
 
     // ---------- Đăng nhập / tạo nhân vật ----------
@@ -154,6 +303,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             ).withLog("🌟 Bắt đầu hành trình của dòng họ ${familyName.trim()}")
         )
         speed = 1
+        jobSnooze = 0
         screen = Screen.Tree
     }
 
@@ -164,7 +314,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val myAge = AgeRules.ageOn(me.birth, s.today)
         val r = Random.nextFloat()
         if (sp == null) {
-            if (myAge >= GameConfig.MARRIAGE_MIN_AGE && r < GameConfig.MARRY_CHANCE) return autoMarry(s, me, myAge)
+            if (myAge >= GameConfig.MARRIAGE_MIN_AGE && r < GameConfig.MARRY_CHANCE) return proposeWedding(s, me, myAge)
         } else {
             if (r < GameConfig.DIVORCE_CHANCE) return autoDivorce(s, me, sp)
             if (r < GameConfig.DIVORCE_CHANCE + GameConfig.BIRTH_CHANCE) return autoBirth(s, me, sp)
@@ -175,29 +325,34 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         return null
     }
 
-    private fun autoMarry(s: GameState, me: Person, myAge: Int): GameState {
+    /** Có người ấy xuất hiện: hiện bảng để người chơi tự chọn địa điểm cưới. */
+    private fun proposeWedding(s: GameState, me: Person, myAge: Int): GameState {
         val g = if (me.gender == Gender.MALE) Gender.FEMALE else Gender.MALE
         val age = maxOf(18, myAge + Random.nextInt(-3, 4))
-        val name = Names.partnerName(g)
-        val options = GameConfig.venues.filter { s.money >= GameConfig.RING_COST + it.cost }
-        val venueName: String
-        val cost: Long
-        if (options.isEmpty()) {
-            venueName = "nhà (đám cưới giản dị)"
-            cost = 0L
-        } else {
-            val v = options.random()
-            venueName = v.name
-            cost = GameConfig.RING_COST + v.cost
-        }
+        pendingWedding = WeddingDraft(Names.partnerName(g), g, age)
+        return s
+    }
+
+    /** index 0..2 = địa điểm trong GameConfig.venues, -1 = cưới giản dị tại nhà (miễn phí). */
+    fun chooseVenue(index: Int) {
+        val s = state ?: return
+        val w = pendingWedding ?: return
+        val venue = GameConfig.venues.getOrNull(index)
+        val cost = if (venue == null) 0L else GameConfig.RING_COST + venue.cost
+        if (cost > s.money) return
+        val venueName = venue?.name ?: "nhà (đám cưới giản dị)"
+        val me = s.mainPerson()
+        val job = Jobs.offers(w.age).firstOrNull()
         val sp = Person(
-            id = newId(), name = name, gender = g,
-            birth = GameCalendar.yearsAgo(s.today, age), spouseId = me.id,
+            id = newId(), name = w.name, gender = w.gender,
+            birth = GameCalendar.yearsAgo(s.today, w.age), spouseId = me.id,
+            job = job?.title, salary = job?.salary ?: 0L,
         )
         val people = s.people.map { if (it.id == me.id) it.copy(spouseId = sp.id) else it } + sp
-        val text = "💍 Bạn kết hôn với $name tại $venueName"
+        val text = "💍 Bạn kết hôn với ${w.name} tại $venueName"
+        pendingWedding = null
         banner = text
-        return s.copy(money = s.money - cost, people = people).withLog(text)
+        update(checkAchievements(s.copy(people = people).addMoney(-cost, "Đám cưới: $venueName").withLog(text)))
     }
 
     private fun autoDivorce(s: GameState, me: Person, sp: Person): GameState {
@@ -220,14 +375,14 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             KidDraft(g, s.today, Names.suggestions(g))
         }
         pendingBirth = BirthDraft(kids, adopted = false)
-        return s.copy(money = (s.money - GameConfig.BIRTH_COST).coerceAtLeast(0))
+        return s.addMoney(-GameConfig.BIRTH_COST, "Chi phí sinh con")
     }
 
     private fun autoAdopt(s: GameState): GameState {
         val g = if (Random.nextBoolean()) Gender.MALE else Gender.FEMALE
         val birth = GameCalendar.yearsAgo(s.today, Random.nextInt(0, 6))
         pendingBirth = BirthDraft(listOf(KidDraft(g, birth, Names.suggestions(g))), adopted = true)
-        return s.copy(money = s.money - GameConfig.ADOPT_COST)
+        return s.addMoney(-GameConfig.ADOPT_COST, "Nhận con nuôi")
     }
 
     fun confirmBirth(names: List<String>) {
@@ -260,7 +415,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             kids.size == 3 -> "👶 Sinh ba: $list"
             else -> "👶 Sinh tư: $list"
         }
-        update(s.copy(people = s.people + kids).withLog(text))
+        update(checkAchievements(s.copy(people = s.people + kids).withLog(text)))
         pendingBirth = null
         banner = text
     }
@@ -272,6 +427,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     // ---------- Điều hướng ----------
     fun openProfile(id: String) { screen = Screen.Profile(id) }
     fun openFamily() { screen = Screen.Family }
+    fun openStats() { screen = Screen.Stats }
     fun back() { screen = Screen.Tree }
     fun logout() { screen = Screen.Login }
 
@@ -279,8 +435,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         store.clear()
         state = null
         speed = 1
+        jobSnooze = 0
         pendingEvent = null
         pendingBirth = null
+        pendingWedding = null
+        pendingJob = null
         banner = null
         screen = Screen.Login
     }

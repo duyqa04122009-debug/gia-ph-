@@ -27,6 +27,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.familydynasty.game.model.GameConfig
 import com.familydynasty.game.model.Gender
 import com.familydynasty.game.ui.AppViewModel
 import com.familydynasty.game.ui.theme.Cream
@@ -95,5 +96,62 @@ fun BannerDialog(vm: AppViewModel) {
         title = { Text("Sự kiện gia đình") },
         text = { Text(msg) },
         confirmButton = { TextButton(onClick = { vm.dismissBanner() }) { Text("OK") } },
+    )
+}
+
+/** Bảng chọn địa điểm cưới: người chơi tự chọn 1 trong 3 địa điểm (hoặc cưới giản dị nếu không đủ tiền). */
+@Composable
+fun WeddingDialog(vm: AppViewModel) {
+    val w = vm.pendingWedding ?: return
+    val st = vm.state ?: return
+    val affordable = GameConfig.venues.any { st.money >= GameConfig.RING_COST + it.cost }
+    AlertDialog(
+        onDismissRequest = {},
+        title = { Text("💍 Đám cưới") },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(
+                    "Bạn và ${w.name} (${w.age} tuổi) muốn về chung một nhà. Hãy chọn nơi tổ chức đám cưới.",
+                    fontSize = 13.sp,
+                )
+                Text("Bạn có 🪙 ${st.money} · Nhẫn cưới: 🪙 ${GameConfig.RING_COST}", fontSize = 12.sp)
+                GameConfig.venues.forEachIndexed { i, v ->
+                    val total = GameConfig.RING_COST + v.cost
+                    Button(
+                        onClick = { vm.chooseVenue(i) },
+                        enabled = st.money >= total,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) { Text("${v.name} · 🪙 $total") }
+                    Text(v.desc, fontSize = 11.sp)
+                }
+                if (!affordable) {
+                    OutlinedButton(onClick = { vm.chooseVenue(-1) }, modifier = Modifier.fillMaxWidth()) {
+                        Text("Đám cưới giản dị tại nhà · 🪙 0")
+                    }
+                }
+            }
+        },
+        confirmButton = {},
+    )
+}
+
+/** Bảng chọn việc làm khi nhân vật chính chưa có việc (lần đầu, hoặc sau khi mất việc). */
+@Composable
+fun JobDialog(vm: AppViewModel) {
+    val offer = vm.pendingJob ?: return
+    AlertDialog(
+        onDismissRequest = {},
+        title = { Text("💼 Việc làm") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(offer.reason, fontSize = 13.sp)
+                offer.options.forEach { j ->
+                    Button(onClick = { vm.chooseJob(j) }, modifier = Modifier.fillMaxWidth()) {
+                        Text("${j.title} · 🪙 ${j.salary}/tháng")
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = { vm.chooseJob(null) }) { Text("Để sau (3 tháng)") } },
     )
 }

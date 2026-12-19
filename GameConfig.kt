@@ -12,6 +12,7 @@ object GameConfig {
     const val DATE_COST = 50L
     const val MIN_AFFECTION_TO_PROPOSE = 60
     const val MAX_JOURNAL = 300
+    const val MAX_LEDGER = 200
 
     // Sự kiện đời sống tự động, mỗi tháng game tung xúc xắc một lần (xác suất 0..1).
     const val MARRIAGE_MIN_AGE = 20
@@ -23,9 +24,9 @@ object GameConfig {
     const val MAX_KIDS = 6
 
     val venues = listOf(
-        Venue("Nhà hàng gia đình", 300L, "Ấm cúng, khoảng 30 khách"),
-        Venue("Sảnh tiệc Hoàng Gia", 800L, "Sang trọng, khoảng 150 khách"),
-        Venue("Lễ cưới bên bờ biển", 1500L, "Lãng mạn, hoàng hôn trên biển"),
+        Venue("🍽 Nhà hàng gia đình", 300L, "Ấm cúng, khoảng 30 khách"),
+        Venue("🏛 Sảnh tiệc Hoàng Gia", 800L, "Sang trọng, khoảng 150 khách"),
+        Venue("🏖 Lễ cưới bên bờ biển", 1500L, "Lãng mạn, hoàng hôn trên biển"),
     )
 
     /** Xác suất số con mỗi lần sinh: 1 con 88%, sinh đôi 9%, sinh ba 2.5%, sinh tư 0.5%. */

@@ -11,6 +11,7 @@ import com.familydynasty.game.ui.screens.CreateScreen
 import com.familydynasty.game.ui.screens.FamilyScreen
 import com.familydynasty.game.ui.screens.LoginScreen
 import com.familydynasty.game.ui.screens.ProfileScreen
+import com.familydynasty.game.ui.screens.StatsScreen
 import com.familydynasty.game.ui.screens.TreeScreen
 import com.familydynasty.game.ui.theme.FamilyDynastyTheme
 
@@ -27,6 +28,7 @@ class MainActivity : ComponentActivity() {
                     Screen.Create -> CreateScreen(vm)
                     Screen.Tree -> TreeScreen(vm)
                     Screen.Family -> FamilyScreen(vm)
+                    Screen.Stats -> StatsScreen(vm)
                     is Screen.Profile -> ProfileScreen(vm, s.id)
                 }
             }

@@ -250,12 +250,17 @@ fun TreeScreen(vm: AppViewModel) {
                     onClick = { vm.openFamily() },
                     modifier = Modifier.weight(1.4f),
                 ) { Text("Nhật ký", fontSize = 12.sp) }
+                OutlinedButton(onClick = { vm.openStats() }, modifier = Modifier.weight(1.2f)) {
+                    Text("Thống kê", fontSize = 12.sp)
+                }
             }
         }
     }
 
     BirthDialog(vm)
     BannerDialog(vm)
+    WeddingDialog(vm)
+    JobDialog(vm)
 
     val ev = vm.pendingEvent
     if (ev != null) {

@@ -1,6 +1,11 @@
 package com.familydynasty.game
 
 import com.familydynasty.game.model.AgeRules
+import com.familydynasty.game.model.FamilyStats
+import com.familydynasty.game.model.GameState
+import com.familydynasty.game.model.Jobs
+import com.familydynasty.game.model.SchoolRules
+import com.familydynasty.game.model.addMoney
 import com.familydynasty.game.model.AgeStage
 import com.familydynasty.game.model.GameCalendar
 import com.familydynasty.game.model.GameConfig
@@ -41,6 +46,38 @@ class CoreTest {
         assertTrue(rolls.all { it in 1..4 })
         assertTrue(rolls.count { it == 1 } > 8000)
         assertTrue(rolls.any { it >= 2 })
+    }
+
+    @Test fun schoolGradesAndRanks() {
+        assertEquals(null, SchoolRules.gradeOf(4))
+        assertEquals(1, SchoolRules.gradeOf(5))
+        assertEquals(12, SchoolRules.gradeOf(16))
+        assertEquals(null, SchoolRules.gradeOf(17))
+        assertEquals("Giỏi", SchoolRules.rank(8.5f))
+        assertEquals("Khá", SchoolRules.rank(7f))
+        assertEquals("Trung bình", SchoolRules.rank(5.5f))
+    }
+
+    @Test fun moneyNeverGoesNegativeAndIsLogged() {
+        val me = Person("a", "A", Gender.MALE, GameDate(2006, 1, 1))
+        val st = GameState("x", "F", "a", GameDate(2026, 1, 1), GameDate(2026, 1, 1), 100L, 0L, listOf(me))
+        val after = st.addMoney(-150L, "test")
+        assertEquals(0L, after.money)
+        assertEquals(-100L, after.ledger.last().amount)
+        assertEquals(st, st.addMoney(0L, "none"))
+    }
+
+    @Test fun jobOffersRespectAge() {
+        val offers = Jobs.offers(18)
+        assertTrue(offers.size in 1..3)
+        assertTrue(offers.all { it.minAge <= 18 })
+    }
+
+    @Test fun generationsCount() {
+        val g1 = Person("g1", "Ong", Gender.MALE, GameDate(1950, 1, 1))
+        val g2 = Person("g2", "Cha", Gender.MALE, GameDate(1980, 1, 1), fatherId = "g1")
+        val g3 = Person("g3", "Con", Gender.MALE, GameDate(2010, 1, 1), fatherId = "g2")
+        assertEquals(3, FamilyStats.generations(listOf(g3, g1, g2)))
     }
 
     @Test fun coupleAndChildLayout() {
