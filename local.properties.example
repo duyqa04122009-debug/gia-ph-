@@ -1,0 +1,2 @@
+# Chỉ dùng khi build trên máy có Android SDK. KHÔNG commit file local.properties thật.
+sdk.dir=/path/to/Android/Sdk
