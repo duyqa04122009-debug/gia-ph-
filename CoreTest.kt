@@ -39,10 +39,10 @@ class CoreTest {
     @Test fun marriedInSpouseStaysOnSameGeneration() {
         val dad = Person("d", "Dad", Gender.MALE, GameDate(1950, 1, 1), spouseId = "m")
         val mom = Person("m", "Mom", Gender.FEMALE, GameDate(1952, 1, 1), spouseId = "d")
-        val son = Person("s", "Son", Gender.MALE, GameDate(1980, 1, 1), "d", "m", "w")
+        val son = Person("s", "Son", Gender.MALE, GameDate(1980, 1, 1), fatherId = "d", motherId = "m", spouseId = "w")
         val wife = Person("w", "Wife", Gender.FEMALE, GameDate(1981, 1, 1), spouseId = "s")
         val pos = TreeLayout.compute(listOf(dad, mom, son, wife))
         assertEquals(4, pos.size)
         assertEquals(pos["s"]!!.y, pos["w"]!!.y, 0.01f)
-    }
+    }    
 }
