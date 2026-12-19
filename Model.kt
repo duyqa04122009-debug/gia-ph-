@@ -22,7 +22,13 @@ data class Person(
     val fatherId: String? = null,
     val motherId: String? = null,
     val spouseId: String? = null,
+    val adopted: Boolean = false,
 )
+
+data class JournalEntry(val date: GameDate, val text: String)
+
+/** Người đang trong giai đoạn tìm hiểu (chưa vào cây gia phả cho tới khi cưới). */
+data class Dating(val name: String, val gender: Gender, val age: Int, val affection: Int)
 
 data class GameState(
     val account: String,
@@ -33,7 +39,19 @@ data class GameState(
     val money: Long,
     val diamonds: Long,
     val people: List<Person>,
+    val journal: List<JournalEntry> = emptyList(),
+    val dating: Dating? = null,
 )
+
+fun GameState.mainPerson(): Person = people.first { it.id == mainId }
+
+fun GameState.spouseOfMain(): Person? {
+    val sid = mainPerson().spouseId ?: return null
+    return people.firstOrNull { it.id == sid }
+}
+
+fun GameState.withLog(text: String): GameState =
+    copy(journal = (journal + JournalEntry(today, text)).takeLast(GameConfig.MAX_JOURNAL))
 
 object AgeRules {
     fun ageOn(birth: GameDate, on: GameDate): Int {

@@ -45,6 +45,7 @@ fun ProfileScreen(vm: AppViewModel, id: String) {
         Spacer(Modifier.height(8.dp))
         Text("Giới tính: ${if (p.gender == Gender.MALE) "Nam" else "Nữ"}", color = Navy)
         Text("Ngày sinh: ${p.birth}", color = Navy)
+        if (p.adopted) Text("Con nuôi", color = Navy)
         if (p.id == st.mainId) Text("Ngày tham gia game: ${st.joined}", color = Navy)
         Text("Cha: ${p.fatherId?.let { byId[it]?.name } ?: "—"}", color = Navy)
         Text("Mẹ: ${p.motherId?.let { byId[it]?.name } ?: "—"}", color = Navy)

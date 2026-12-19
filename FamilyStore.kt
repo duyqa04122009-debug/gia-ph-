@@ -1,8 +1,10 @@
 package com.familydynasty.game.data
 
+import com.familydynasty.game.model.Dating
 import com.familydynasty.game.model.GameDate
 import com.familydynasty.game.model.GameState
 import com.familydynasty.game.model.Gender
+import com.familydynasty.game.model.JournalEntry
 import com.familydynasty.game.model.Person
 import org.json.JSONArray
 import org.json.JSONObject
@@ -63,9 +65,26 @@ class FamilyStore(private val dir: File) {
                     put("fatherId", p.fatherId ?: JSONObject.NULL)
                     put("motherId", p.motherId ?: JSONObject.NULL)
                     put("spouseId", p.spouseId ?: JSONObject.NULL)
+                    put("adopted", p.adopted)
                 })
             }
         })
+        put("journal", JSONArray().also { arr ->
+            s.journal.forEach { e ->
+                arr.put(JSONObject().apply {
+                    put("d", d(e.date))
+                    put("t", e.text)
+                })
+            }
+        })
+        s.dating?.let { dt ->
+            put("dating", JSONObject().apply {
+                put("name", dt.name)
+                put("gender", dt.gender.name)
+                put("age", dt.age)
+                put("affection", dt.affection)
+            })
+        }
     }
 
     private fun parse(o: JSONObject): GameState {
@@ -81,6 +100,21 @@ class FamilyStore(private val dir: File) {
                 fatherId = p.str("fatherId"),
                 motherId = p.str("motherId"),
                 spouseId = p.str("spouseId"),
+                adopted = p.optBoolean("adopted", false),
+            )
+        }
+        val journal = o.optJSONArray("journal")?.let { ja ->
+            (0 until ja.length()).map { i ->
+                val e = ja.getJSONObject(i)
+                JournalEntry(pd(e.getString("d")), e.getString("t"))
+            }
+        } ?: emptyList()
+        val dating = o.optJSONObject("dating")?.let { dj ->
+            Dating(
+                name = dj.getString("name"),
+                gender = Gender.valueOf(dj.getString("gender")),
+                age = dj.getInt("age"),
+                affection = dj.getInt("affection"),
             )
         }
         return GameState(
@@ -92,6 +126,8 @@ class FamilyStore(private val dir: File) {
             money = o.getLong("money"),
             diamonds = o.getLong("diamonds"),
             people = people,
+            journal = journal,
+            dating = dating,
         )
     }
 }

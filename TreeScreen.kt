@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -25,6 +26,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -61,6 +63,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.familydynasty.game.model.AgeRules
 import com.familydynasty.game.model.Pt
+import com.familydynasty.game.model.mainPerson
 import com.familydynasty.game.model.TreeLayout
 import com.familydynasty.game.ui.AppViewModel
 import com.familydynasty.game.ui.theme.Cream
@@ -202,6 +205,31 @@ fun TreeScreen(vm: AppViewModel) {
                     Icon(Icons.Default.Settings, contentDescription = "Cài đặt", tint = Cream)
                 }
             }
+            run {
+                val me = st.mainPerson()
+                val age = AgeRules.ageOn(me.birth, st.today)
+                Column(
+                    Modifier.fillMaxWidth().padding(horizontal = 8.dp)
+                        .clip(RoundedCornerShape(12.dp)).background(Color.White.copy(alpha = 0.92f)).padding(8.dp),
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            "📅 ${st.today} · $age tuổi · ${AgeRules.stageOf(age).label}",
+                            fontSize = 12.sp, color = Navy, modifier = Modifier.weight(1f),
+                        )
+                        SpeedChip("⏸", vm.speed == 0) { vm.setSpeed(0) }
+                        SpeedChip("x1", vm.speed == 1) { vm.setSpeed(1) }
+                        SpeedChip("x3", vm.speed == 3) { vm.setSpeed(3) }
+                        SpeedChip("x5", vm.speed == 5) { vm.setSpeed(5) }
+                    }
+                    Spacer(Modifier.height(4.dp))
+                    LinearProgressIndicator(
+                        progress = { (age / 100f).coerceIn(0f, 1f) },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+            }
+            Spacer(Modifier.height(4.dp))
             if (showSearch) {
                 Card(Modifier.fillMaxWidth().padding(horizontal = 8.dp)) {
                     Column(Modifier.padding(8.dp)) {
@@ -238,12 +266,31 @@ fun TreeScreen(vm: AppViewModel) {
                 OutlinedButton(onClick = { centerOn(st.mainId) }, modifier = Modifier.weight(1f)) { Text("Về tôi", fontSize = 12.sp) }
                 OutlinedButton(onClick = { showSearch = !showSearch }, modifier = Modifier.weight(1f)) { Text("Tìm", fontSize = 12.sp) }
                 Button(
-                    onClick = { vm.addDemoFamily() },
-                    enabled = st.people.size == 1,
-                    modifier = Modifier.weight(1.6f),
-                ) { Text("Gia đình mẫu", fontSize = 12.sp) }
+                    onClick = { vm.openFamily() },
+                    modifier = Modifier.weight(1.4f),
+                ) { Text("Gia đình", fontSize = 12.sp) }
             }
         }
+    }
+
+    val ev = vm.pendingEvent
+    if (ev != null) {
+        AlertDialog(
+            onDismissRequest = {},
+            title = { Text(ev.title) },
+            text = { Text(ev.text) },
+            confirmButton = {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    ev.choices.forEach { c ->
+                        Button(
+                            onClick = { vm.resolveEvent(c) },
+                            enabled = st.money + c.moneyDelta >= 0,
+                            modifier = Modifier.fillMaxWidth(),
+                        ) { Text(c.label) }
+                    }
+                }
+            },
+        )
     }
 
     if (showSettings) {
@@ -271,5 +318,16 @@ private fun Currency(label: String, onPlus: () -> Unit) {
             Modifier.size(24.dp).clip(CircleShape).background(Gold).clickable(onClick = onPlus),
             contentAlignment = Alignment.Center,
         ) { Text("+", color = Navy, fontWeight = FontWeight.Bold) }
+    }
+}
+
+@Composable
+private fun SpeedChip(label: String, selected: Boolean, onClick: () -> Unit) {
+    Box(
+        Modifier.padding(start = 4.dp).clip(RoundedCornerShape(8.dp))
+            .background(if (selected) Navy else Color(0xFFE6E0D0))
+            .clickable(onClick = onClick).padding(horizontal = 10.dp, vertical = 6.dp),
+    ) {
+        Text(label, color = if (selected) Cream else Navy, fontSize = 12.sp, fontWeight = FontWeight.Bold)
     }
 }

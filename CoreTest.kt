@@ -2,6 +2,8 @@ package com.familydynasty.game
 
 import com.familydynasty.game.model.AgeRules
 import com.familydynasty.game.model.AgeStage
+import com.familydynasty.game.model.GameCalendar
+import com.familydynasty.game.model.GameConfig
 import com.familydynasty.game.model.GameDate
 import com.familydynasty.game.model.Gender
 import com.familydynasty.game.model.Person
@@ -9,6 +11,7 @@ import com.familydynasty.game.model.TreeLayout
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import kotlin.random.Random
 
 class CoreTest {
     @Test fun ageBeforeAndAfterBirthday() {
@@ -23,6 +26,21 @@ class CoreTest {
         assertEquals(AgeStage.TEEN, AgeRules.stageOf(15))
         assertEquals(AgeStage.ADULT, AgeRules.stageOf(20))
         assertEquals(AgeStage.ELDER, AgeRules.stageOf(60))
+    }
+
+    @Test fun calendarRollsOver() {
+        assertEquals(GameDate(2026, 2, 1), GameCalendar.next(GameDate(2026, 1, 31)))
+        assertEquals(GameDate(2028, 2, 29), GameCalendar.next(GameDate(2028, 2, 28)))
+        assertEquals(GameDate(2027, 3, 1), GameCalendar.next(GameDate(2027, 2, 28)))
+        assertEquals(GameDate(2027, 1, 1), GameCalendar.next(GameDate(2026, 12, 31)))
+    }
+
+    @Test fun birthCountDistribution() {
+        val r = Random(42)
+        val rolls = List(10000) { GameConfig.rollBirthCount(r) }
+        assertTrue(rolls.all { it in 1..4 })
+        assertTrue(rolls.count { it == 1 } > 8000)
+        assertTrue(rolls.any { it >= 2 })
     }
 
     @Test fun coupleAndChildLayout() {
@@ -44,5 +62,5 @@ class CoreTest {
         val pos = TreeLayout.compute(listOf(dad, mom, son, wife))
         assertEquals(4, pos.size)
         assertEquals(pos["s"]!!.y, pos["w"]!!.y, 0.01f)
-    }    
+    }
 }
